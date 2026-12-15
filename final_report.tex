@@ -1,0 +1,110 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{colorlinks=true, urlcolor=blue!60!black, linkcolor=black}
+
+\titleformat{\section}{\large\bfseries}{}{0pt}{}[\vspace{-0.6em}\rule{\linewidth}{0.4pt}]
+\titleformat{\subsection}{\normalsize\bfseries}{}{0pt}{}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\title{\textbf{Does Higher Education Cause Lower Unemployment?}\\[4pt]
+\large A Causal Analysis Using Instrumental Variables\\
+Massachusetts \& New Hampshire (2000--2024)}
+\author{ECON 5200 Final Project}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.5em}
+
+\section{Objective}
+
+This project estimates the \textbf{causal effect of college degree attainment on individual unemployment probability} using a two-stage least squares (2SLS) instrumental variables framework. The central research question --- \emph{does attaining a higher education degree cause a reduction in unemployment?} --- is motivated by the well-documented positive correlation between education and employment outcomes, and the critical need to distinguish selection effects from true causal mechanisms.
+
+The analysis is restricted to Massachusetts and New Hampshire, two neighboring New England states with meaningfully different public university cost structures, providing the cross-state tuition variation necessary to instrument for endogenous education decisions.
+
+\section{Data}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{l X l}
+\toprule
+\textbf{Source} & \textbf{Description} & \textbf{Coverage} \\
+\midrule
+IPUMS USA (ACS) & Individual-level microdata: employment status, educational attainment, demographics & 2000--2024 \\
+SHEEO SHEF Database & State-level net tuition per FTE enrollment at public universities & 2000--2024 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Final analytical sample:} 759,980 working-age individuals (ages 25--64) in the labor force across Massachusetts (STATEFIP 25) and New Hampshire (STATEFIP 33).
+
+\section{Tech Stack}
+
+\begin{itemize}
+  \item \textbf{Data manipulation:} \texttt{pandas}, \texttt{numpy}
+  \item \textbf{Causal inference / econometrics:} \texttt{statsmodels}, \texttt{linearmodels} (IV2SLS)
+  \item \textbf{Machine learning / prediction:} \texttt{scikit-learn} (RandomForestClassifier, cross\_val\_predict)
+  \item \textbf{Visualization:} \texttt{matplotlib}, \texttt{seaborn}, \texttt{plotly}
+  \item \textbf{Dashboard:} \texttt{streamlit}
+\end{itemize}
+
+\section{Methodology}
+
+\begin{itemize}
+  \item \textbf{Identification strategy:} Instrumental Variables (2SLS), chosen over OLS, DiD, RD, and RCT given the observational nature of the data and endogeneity of college degree attainment.
+  \item \textbf{Instrument:} Net tuition per FTE at public universities by state and year (SHEF), which affects college enrollment decisions through cost but has no direct path to individual unemployment outcomes.
+  \item \textbf{Treatment variable:} Binary college degree attainment ($\text{EDUCD} \geq 101$: bachelor's degree or higher).
+  \item \textbf{Outcome variable:} Binary unemployment indicator ($\text{EMPSTAT} = 2$, conditional on labor force participation).
+  \item \textbf{Controls:} Age, sex, race, Hispanic ethnicity, state indicator (\texttt{is\_MA}), year fixed effects (2000--2024).
+  \item \textbf{Balance check:} Pre-estimation covariate comparison between treated (degree) and untreated (no degree) groups to motivate IV over OLS.
+  \item \textbf{First stage:} OLS regression of college degree on tuition instrument and controls; $F$-statistic evaluated against Stock--Yogo ($F > 10$) and Lee et al.\ 2022 ($F > 104$) weak instrument thresholds.
+  \item \textbf{Second stage:} IV 2SLS via \texttt{linearmodels.IV2SLS} with heteroskedasticity-robust standard errors.
+  \item \textbf{Prediction benchmark:} Random Forest classifier ($n = 100{,}000$ subsample, 5-fold CV) to contrast predictive accuracy (AUC-ROC) against causal precision.
+  \item \textbf{Robustness checks:} Five IV specifications --- baseline, dropping recession years (2008, 2009, 2020), alternative instrument (\texttt{is\_MA}), minimal controls, and expanded industry fixed effects --- to assess stability of causal estimates.
+\end{itemize}
+
+The model can be summarized as:
+\begin{align*}
+\text{First stage:}\quad & \text{Degree}_i = \pi_0 + \pi_1\,\text{Tuition}_{st} + X_i'\gamma + \lambda_t + v_i \\
+\text{Second stage:}\quad & \text{Unemp}_i = \beta_0 + \beta_1\,\widehat{\text{Degree}}_i + X_i'\delta + \mu_t + \varepsilon_i
+\end{align*}
+where $X_i$ is the vector of controls and $\lambda_t, \mu_t$ are year fixed effects.
+
+\section{Key Findings}
+
+\subsection{Naive OLS (Biased Benchmark)}
+A college degree is associated with a \textbf{3.22 percentage point reduction} in unemployment probability ($\hat\beta = -0.0322$, $p < 0.001$). This estimate is statistically significant but upward-biased due to positive selection --- degree holders are systematically wealthier, less Hispanic, and more likely to reside in Massachusetts, all of which independently reduce unemployment risk.
+
+\subsection{First Stage --- Instrument Relevance}
+Net tuition per FTE is a strong and statistically significant predictor of college degree attainment ($\hat\pi_1 = -0.000005$, $p = 0.0002$). The first-stage $F$-statistic of \textbf{1,176.33} far exceeds both the Stock--Yogo threshold ($F > 10$) and the more conservative Lee et al.\ 2022 threshold ($F > 104$), confirming the instrument is not weak. The negative sign is consistent with economic intuition: higher tuition costs reduce the probability of obtaining a degree.
+
+\subsection{IV 2SLS --- Causal Estimate}
+The IV estimate of the causal effect of college degree on unemployment is $\boldsymbol{\hat\beta_{IV} = -0.0944}$ (SE $= 0.1042$, 95\% CI: $[-0.2987,\ +0.1099]$, $p = 0.365$). While the point estimate is directionally consistent with human capital theory and nearly three times larger in magnitude than the naive OLS, it is \textbf{statistically insignificant} at conventional levels. We fail to reject the null hypothesis that higher education has no causal effect on unemployment. The wide confidence interval reflects the inherent precision cost of IV estimation, which isolates only the thin slice of college enrollment variation driven by tuition changes.
+
+\subsection{Predictive Model (Random Forest)}
+The Random Forest classifier achieves an \textbf{AUC-ROC of 0.733} on a 100,000-observation subsample, demonstrating moderate predictive accuracy. This contrast --- a model that predicts unemployment well but cannot support causal inference --- illustrates the fundamental distinction between prediction and causation that motivates the IV approach.
+
+\subsection{Robustness Checks}
+IV estimates are stable in sign and insignificance across four of five specifications (baseline, drop recessions, minimal controls, expanded industry fixed effects), with estimates ranging from $-0.07$ to $-0.32$. First-stage $F$-statistics exceed 700 in all specifications, confirming instrument relevance is robust. The alternative instrument (\texttt{is\_MA}) produces a statistically significant but opposite-signed estimate ($+0.1039$, $p < 0.001$), consistent with a violation of the exclusion restriction --- state of residence directly affects unemployment through labor market quality, independent of education --- validating the choice of tuition per FTE as the primary instrument.
+
+\section{Interpretation}
+
+While descriptive evidence strongly suggests higher education is associated with lower unemployment (OLS: $-3.22$ pp), IV estimates using state tuition costs as an instrument are consistent with a negative causal effect ($-9.44$ pp) but are insufficiently precise to reject the null hypothesis. The result should be interpreted as \textbf{suggestive but inconclusive evidence} of a causal effect, bounded by the exclusion restriction assumption and the narrow geographic scope of the two-state design. Future work expanding to a multi-state panel with historically determined instruments (e.g., land-grant college distance) would substantially improve identification precision.
+
+\section{Dashboard}
+
+An interactive Streamlit dashboard allows users to simulate the effect of tuition policy changes on unemployment probability in real time, with dynamic confidence bands and counterfactual scenario analysis.
+
+\textbf{Live Dashboard:} \url{https://da-final-project-d2nado2dmhlkup3teta3fd.streamlit.app/}
+
+\end{document}
